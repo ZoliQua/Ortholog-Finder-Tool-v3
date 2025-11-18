@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build output
+frontend/dist/
+backend/__pycache__/
+backend/app/__pycache__/
+backend/app/**/__pycache__/
+backend/scripts/__pycache__/
+**/__pycache__/
+*.pyc
+
+# Database (too large for git, deploy separately)
+backend/data/ortholog.db
+
+# Legacy data (already in 1-databases/)
+backend/data/raw/
+backend/data/filtered/
+backend/data/legacy/
+
+# Environment
+.env
+.env.local
+backend/.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Test
+.pytest_cache/
+htmlcov/
+.coverage

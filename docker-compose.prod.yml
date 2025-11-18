@@ -1,0 +1,36 @@
+services:
+  backend:
+    build: ./backend
+    restart: always
+    volumes:
+      - backend-data:/app/data
+    environment:
+      - OFT_DEBUG=false
+      - OFT_DATABASE_URL=sqlite+aiosqlite:///./data/ortholog.db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  nginx:
+    image: nginx:alpine
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - frontend-dist:/usr/share/nginx/html:ro
+    depends_on:
+      - backend
+
+  frontend-builder:
+    build: ./frontend
+    volumes:
+      - frontend-dist:/output
+    command: sh -c "cp -r /usr/share/nginx/html/* /output/"
+
+volumes:
+  backend-data:
+  frontend-dist:

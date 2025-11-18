@@ -1,0 +1,9 @@
+# Passenger configuration for FastAPI backend
+# Place in: dulzoltan.hu/ortholog-tool/api/.htaccess
+
+PassengerAppRoot /home/fogorvosa/ortholog-backend
+PassengerBaseURI /ortholog-tool/api
+# Update the Python path to match your virtualenv:
+# PassengerPython /home/fogorvosa/virtualenv/ortholog-backend/3.12/bin/python
+PassengerAppType wsgi
+PassengerStartupFile passenger_wsgi.py

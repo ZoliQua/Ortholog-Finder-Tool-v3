@@ -1,0 +1,16 @@
+# SPA routing: all non-file requests go to index.html
+# Place in: dulzoltan.hu/ortholog-tool/.htaccess
+
+RewriteEngine On
+RewriteBase /ortholog-tool/
+
+# If request is for an actual file or directory, serve it
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# API requests → proxy to Passenger backend
+RewriteRule ^api/(.*)$ /ortholog-tool/api/$1 [L,PT]
+
+# Everything else → SPA (index.html)
+RewriteRule ^ index.html [L]
