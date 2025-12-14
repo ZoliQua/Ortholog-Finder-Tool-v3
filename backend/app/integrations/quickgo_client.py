@@ -51,8 +51,44 @@ class QuickGOClient(BaseApiClient):
             "aspect": term.get("aspect"),  # 'biological_process', 'molecular_function', 'cellular_component'
             "definition": term.get("definition", {}).get("text"),
             "is_obsolete": term.get("isObsolete", False),
-            "synonyms": [s.get("name") for s in term.get("synonyms", [])],
+            "synonyms": [
+                {"name": s.get("name"), "type": s.get("type", "")}
+                for s in term.get("synonyms", [])
+            ],
+            "children": [
+                {"id": c.get("id"), "relation": c.get("relation", "")}
+                for c in term.get("children", [])
+            ],
         }
+
+    async def get_term_details(self, db: AsyncSession, go_id: str) -> dict | None:
+        """Get full GO term details including definition, synonyms, and children with names."""
+        term = await self.get_go_term(db, go_id)
+        if not term or not term.get("children"):
+            return term
+
+        # Batch fetch children names (QuickGO supports comma-separated IDs)
+        child_ids = [c["id"] for c in term["children"]]
+        if child_ids:
+            # QuickGO allows up to 25 terms per request
+            for i in range(0, len(child_ids), 25):
+                batch = child_ids[i:i + 25]
+                ids_param = ",".join(batch)
+                try:
+                    data = await self.get_cached(
+                        db,
+                        f"/ontology/go/terms/{ids_param}",
+                        cache_ttl=90 * 24 * 3600,
+                    )
+                    if data and "results" in data:
+                        name_map = {r["id"]: r.get("name", "") for r in data["results"]}
+                        for child in term["children"]:
+                            if child["id"] in name_map:
+                                child["name"] = name_map[child["id"]]
+                except Exception:
+                    pass  # Children names are optional, don't fail
+
+        return term
 
     async def search_go_terms(self, db: AsyncSession, query: str, limit: int = 20) -> list[dict]:
         """

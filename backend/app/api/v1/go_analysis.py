@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.services.go_slim_service import (
     compare_dates,
+    compute_venn_overlaps,
     get_available_dates,
     get_available_go_terms,
     query_go_slim,
 )
+from app.integrations.quickgo_client import quickgo_client
 
 router = APIRouter(prefix="/go-analysis", tags=["GO Analysis (MODE B)"])
 
@@ -46,6 +48,34 @@ async def query_go(
             status_code=404,
             detail=f"No results for {go_term} at date {date}",
         )
+    return result
+
+
+@router.get("/term-info")
+async def get_go_term_info(
+    go_term: str = Query(..., description="GO term ID, e.g. GO:0006914"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch GO term details (definition, synonyms, children) from QuickGO."""
+    try:
+        details = await quickgo_client.get_term_details(db, go_term)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"QuickGO API error: {e}")
+    if not details:
+        raise HTTPException(status_code=404, detail=f"GO term {go_term} not found")
+    return details
+
+
+@router.get("/venn")
+async def get_venn_data(
+    go_term: str = Query(..., description="GO term ID"),
+    date: str = Query(..., description="Data date"),
+    mode: str = Query(default="hit", description="'hit' or 'total' proteins"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Compute Venn diagram overlaps for 7 species."""
+    use_hit = mode != "total"
+    result = await compute_venn_overlaps(db, go_term, date, use_hit)
     return result
 
 

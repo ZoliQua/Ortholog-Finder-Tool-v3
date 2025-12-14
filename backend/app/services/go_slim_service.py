@@ -15,7 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.go_slim_result import GoSlimResult
 
+from itertools import combinations as iter_combinations
+
 logger = logging.getLogger(__name__)
+
+SPECIES_ORDER = ["at", "ce", "dm", "dr", "hs", "sc", "sp"]
+SPECIES_LETTERS = {sp: chr(65 + i) for i, sp in enumerate(SPECIES_ORDER)}  # at→A, ce→B, ...
+LETTERS_SPECIES = {v: k for k, v in SPECIES_LETTERS.items()}
 
 
 async def get_available_go_terms(db: AsyncSession) -> list[dict]:
@@ -138,6 +144,91 @@ async def query_go_slim(
             "avg_hit_species": sum(g["hit_species"] for g in groups) / len(groups) if groups else 0,
             "avg_hm_mean": sum(g["avg_hm"] for g in groups) / len(groups) if groups else 0,
         },
+    }
+
+
+async def compute_venn_overlaps(
+    db: AsyncSession,
+    go_term_id: str,
+    data_date: str,
+    use_hit: bool = True,
+) -> dict:
+    """Compute exclusive Venn diagram overlaps for 7 species.
+
+    For each KOG group, determine which exact combination of species has data
+    (hit or total proteins). Then count exclusive intersections — a group
+    belongs to exactly one region of the Venn diagram.
+
+    Returns: {
+        "overlaps": {"A": 5, "AB": 3, "ABCDEFG": 12, ...},
+        "kog_mapping": {"A": ["KOG1234", ...], "AB": ["KOG5678", ...], ...},
+        "species_sums": {"A": 42, "B": 38, ...},
+        "species_labels": {"A": "A. thaliana", ...},
+        "total_groups": 133,
+    }
+    """
+    result = await db.execute(
+        select(GoSlimResult)
+        .where(GoSlimResult.go_term_id == go_term_id)
+        .where(GoSlimResult.data_date == data_date)
+    )
+    rows = result.scalars().all()
+
+    species_names = {
+        "A": "A. thaliana", "B": "C. elegans", "C": "D. melanogaster",
+        "D": "D. rerio", "E": "H. sapiens", "F": "S. cerevisiae", "G": "S. pombe",
+    }
+
+    # Generate all 127 combinations
+    letters = list("ABCDEFG")
+    all_combos = []
+    for r in range(1, 8):
+        for combo in iter_combinations(letters, r):
+            all_combos.append("".join(combo))
+
+    overlaps = {c: 0 for c in all_combos}
+    kog_mapping = {c: [] for c in all_combos}
+    species_sums = {l: 0 for l in letters}
+
+    for row in rows:
+        per_species = json.loads(row.per_species_hit if use_hit else row.per_species_total) if (row.per_species_hit if use_hit else row.per_species_total) else {}
+
+        # Determine which species have data
+        present_letters = []
+        for sp, letter in SPECIES_LETTERS.items():
+            val = per_species.get(sp, "")
+            if val and val.strip():
+                present_letters.append(letter)
+
+        if not present_letters:
+            continue
+
+        # Exact combination key
+        combo_key = "".join(sorted(present_letters))
+        if combo_key in overlaps:
+            overlaps[combo_key] += 1
+            kog_mapping[combo_key].append(row.kog_group_id)
+
+        # Species sums (inclusive — count in all regions containing this letter)
+        for letter in present_letters:
+            species_sums[letter] += 1
+
+    # Filter out zero-count combinations for cleaner response
+    non_zero_overlaps = {k: v for k, v in overlaps.items() if v > 0}
+
+    total = sum(1 for row in rows
+                if any((json.loads(row.per_species_hit) if row.per_species_hit else {}).get(sp, "").strip()
+                       for sp in SPECIES_ORDER)) if use_hit else len(rows)
+
+    return {
+        "go_term_id": go_term_id,
+        "data_date": data_date,
+        "mode": "hit" if use_hit else "total",
+        "overlaps": overlaps,  # All 127, including zeros (SVG needs them)
+        "kog_mapping": {k: v for k, v in kog_mapping.items() if v},  # Only non-empty
+        "species_sums": species_sums,
+        "species_labels": species_names,
+        "total_groups": sum(overlaps.values()),
     }
 
 
