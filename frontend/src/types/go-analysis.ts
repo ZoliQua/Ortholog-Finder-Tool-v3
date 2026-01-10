@@ -32,6 +32,27 @@ export interface GoSlimQueryResult {
   statistics: Record<string, number>;
 }
 
+export interface GoTermInfo {
+  go_id: string;
+  name: string;
+  aspect: string;
+  definition: string;
+  is_obsolete: boolean;
+  synonyms: { name: string; type: string }[];
+  children: { id: string; name?: string; relation: string }[];
+}
+
+export interface VennOverlaps {
+  go_term_id: string;
+  data_date: string;
+  mode: 'hit' | 'total';
+  overlaps: Record<string, number>;
+  kog_mapping: Record<string, string[]>;
+  species_sums: Record<string, number>;
+  species_labels: Record<string, string>;
+  total_groups: number;
+}
+
 export interface GoSlimComparison {
   go_term_id: string;
   dates: string[];

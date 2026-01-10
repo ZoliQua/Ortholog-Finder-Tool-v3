@@ -127,6 +127,24 @@ export async function compareGoSlimDates(
   return data;
 }
 
+export async function fetchGoTermInfo(goTerm: string): Promise<import('@/types/go-analysis').GoTermInfo> {
+  const { data } = await api.get('/go-analysis/term-info', {
+    params: { go_term: goTerm },
+  });
+  return data;
+}
+
+export async function fetchVennData(
+  goTerm: string,
+  date: string,
+  mode: 'hit' | 'total' = 'hit'
+): Promise<import('@/types/go-analysis').VennOverlaps> {
+  const { data } = await api.get('/go-analysis/venn', {
+    params: { go_term: goTerm, date, mode },
+  });
+  return data;
+}
+
 // Health
 export async function healthCheck(): Promise<{ status: string; version: string }> {
   const { data } = await api.get('/health', { baseURL: '/api' });
