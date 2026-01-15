@@ -5,8 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { GoSlimQueryResult, GoSlimComparison, GoSlimGroup } from '@/types/go-analysis';
+import { GoTermInfoPanel } from '@/components/go/GoTermInfoPanel';
+import { GoVennDiagram } from '@/components/go/GoVennDiagram';
 
 function UniProtLink({ accession }: { accession: string }) {
   return (
@@ -38,12 +39,14 @@ function ProteinCell({ proteins }: { proteins: string }) {
 
 export function GoQueryPage() {
   const [selectedTerm, setSelectedTerm] = useState<string>('');
-  const [selectedDate, setSelectedDate] = useState<string>('');
+  const [selectedDate, setSelectedDate] = useState<string>('2024-02');
   const [minHitSpecies, setMinHitSpecies] = useState(1);
   const [searchFilter, setSearchFilter] = useState('');
   const [result, setResult] = useState<GoSlimQueryResult | null>(null);
   const [comparison, setComparison] = useState<GoSlimComparison | null>(null);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+  const [vennFilter, setVennFilter] = useState<string[] | null>(null);
+  const [vennFilterLabel, setVennFilterLabel] = useState<string>('');
 
   const toggleRow = useCallback((kogId: string) => {
     setExpandedRows((prev) => {
@@ -155,18 +158,21 @@ export function GoQueryPage() {
               <CardTitle className="text-base">Data Date</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <Select value={selectedDate} onValueChange={(v) => setSelectedDate(v ?? '')}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select date..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {dates.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {d}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex gap-2">
+                {dates.map((d) => (
+                  <button
+                    key={d}
+                    onClick={() => setSelectedDate(d)}
+                    className={`flex-1 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+                      selectedDate === d
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border hover:bg-muted'
+                    }`}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
 
               <div className="flex items-center gap-2">
                 <label className="text-sm">Min hit species:</label>
@@ -189,6 +195,11 @@ export function GoQueryPage() {
               </Button>
             </CardContent>
           </Card>
+
+          {/* GO Term Info */}
+          {selectedTerm && (
+            <GoTermInfoPanel goTermId={selectedTerm} />
+          )}
         </aside>
 
         {/* Results */}
@@ -274,6 +285,32 @@ export function GoQueryPage() {
                 </Card>
               )}
 
+              {/* Venn Diagram */}
+              <GoVennDiagram
+                goTermId={result.go_term_id}
+                dataDate={result.data_date}
+                onRegionClick={(combo, kogGroups) => {
+                  if (vennFilter && vennFilterLabel === combo) {
+                    // Toggle off
+                    setVennFilter(null);
+                    setVennFilterLabel('');
+                  } else {
+                    setVennFilter(kogGroups);
+                    setVennFilterLabel(combo);
+                  }
+                }}
+              />
+
+              {/* Venn filter indicator */}
+              {vennFilter && (
+                <div className="flex items-center gap-2 rounded bg-blue-50 px-3 py-2 text-sm">
+                  <span>Filtered by Venn region: <strong>{vennFilterLabel}</strong> ({vennFilter.length} groups)</span>
+                  <Button variant="outline" size="sm" onClick={() => { setVennFilter(null); setVennFilterLabel(''); }}>
+                    Clear filter
+                  </Button>
+                </div>
+              )}
+
               {/* Results Table */}
               <Card>
                 <CardHeader>
@@ -302,7 +339,10 @@ export function GoQueryPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {result.groups.map((g: GoSlimGroup) => (
+                        {(vennFilter
+                        ? result.groups.filter((g) => vennFilter.includes(g.kog_group_id))
+                        : result.groups
+                      ).map((g: GoSlimGroup) => (
                           <tr key={g.kog_group_id} className="border-b hover:bg-muted/30">
                             <td className="py-1.5 font-mono text-xs">{g.kog_group_id}</td>
                             <td className="py-1.5 text-right">{g.avg_hm.toFixed(3)}</td>
